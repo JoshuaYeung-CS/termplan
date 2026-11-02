@@ -33,6 +33,8 @@ class LLMError(RuntimeError):
 
 
 class ChatClient:
+    """Chat completions with structured-output fallback and 429/5xx retries."""
+
     def __init__(
         self,
         *,

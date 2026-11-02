@@ -71,6 +71,7 @@ def build_plan(
     weekly_hours: float = 20.0,
     front_load: bool = True,
 ) -> Plan:
+    """Spread each item's hours over the days before it is due, within the daily study budget."""
     daily_cap = weekly_hours / 7.0
     upcoming = [i for i in items if i.due_date >= today]
     loads = {w.week_start: w for w in week_loads(upcoming, weekly_hours)}

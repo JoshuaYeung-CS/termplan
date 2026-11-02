@@ -61,6 +61,7 @@ def week_loads(items: list[Item], weekly_hours: float) -> list[WeekLoad]:
 
 
 def find_conflicts(items: list[Item], weekly_hours: float = 20.0) -> list[Conflict]:
+    """Same-day and back-to-back exams, 3+ graded deadlines in 72 hours, and crunch weeks."""
     out: list[Conflict] = []
     exams = sorted((i for i in items if i.kind == "exam"), key=lambda i: i.due_date)
 

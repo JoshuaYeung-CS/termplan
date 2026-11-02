@@ -57,6 +57,7 @@ def run_pipeline(
     mode: str,
     max_attempts: int = 3,
 ) -> PlanResult:
+    """Extract every syllabus in parallel, then check conflicts, build the plan and write coach notes."""
     t0 = time.perf_counter()
     today = req.today or date.today()
     calls_before = client.calls

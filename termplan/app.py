@@ -64,6 +64,7 @@ class _RateLimiter:
 
 
 def make_client(settings: Settings) -> Optional[ChatClient]:
+    """The Token Factory client, the in-process stub, or None when no key is configured."""
     if settings.stub:
         from fastapi.testclient import TestClient
 
@@ -78,6 +79,7 @@ def make_client(settings: Settings) -> Optional[ChatClient]:
 
 
 def create_app(settings: Optional[Settings] = None, client: Optional[ChatClient] = None) -> FastAPI:
+    """Build the FastAPI app: static page, plan and calendar endpoints, rate limit and concurrency gate."""
     settings = settings or get_settings()
     client = client or make_client(settings)
     limiter = _RateLimiter(int(os.environ.get("TERMPLAN_RATE_LIMIT", "30")))

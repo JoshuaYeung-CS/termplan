@@ -53,6 +53,7 @@ def build_ics(
     calendar_name: str = "Termplan",
     now: Optional[datetime] = None,
 ) -> str:
+    """Render items (and optionally study blocks) as an RFC 5545 calendar."""
     stamp = (now or datetime.now(timezone.utc)).strftime("%Y%m%dT%H%M%SZ")
     out = [
         "BEGIN:VCALENDAR", "VERSION:2.0", f"PRODID:{PRODID}", "CALSCALE:GREGORIAN",

@@ -6,6 +6,25 @@ file and a study plan that gets you ahead of crunch weeks.**
 Built for the Nebius x NVIDIA Global AI Hackathon, Best Apps and Agents track. Termplan runs on
 NVIDIA Nemotron served by Nebius Token Factory.
 
+```
+$ .venv/bin/python scripts/e2e.py        # 3 sample syllabi (one a PDF), offline stub
+courses=3 items=36 verified=36 conflicts=8 model_calls=6
+  BIO 2450: 11 items, 3 attempt(s)
+    attempt 1 (json_schema): The reply is not valid JSON (...)
+    attempt 2 (json_schema): items[6].due_time: ... must be 24-hour HH:MM ...; items[3] (Lab 3 report ...):
+                             source_quote is not a verbatim excerpt of the syllabus: 'Lab three report is due ...'
+    attempt 3 (json_schema): passed
+  HIST 2290: 11 items, 1 attempt(s)
+  STAT 3120: 14 items, 1 attempt(s)
+```
+
+From the committed run log, [docs/e2e/run-log.txt](docs/e2e/run-log.txt) (trimmed). This run uses the
+offline stub, whose scripted replies deliberately include broken JSON, a malformed time and a
+paraphrased quote, so it shows the check-and-repair loop working; it is not a measure of the
+model's accuracy. Every one of the 36 deadlines ends up tied to a verbatim sentence in its
+syllabus, and the conflict checks find two pairs of back-to-back exams, three 72-hour deadline
+pile-ups and three crunch weeks across the three courses.
+
 ![Study plan](docs/plan-weeks.png)
 
 ## The problem
@@ -77,20 +96,24 @@ variable.
 
 ## Quick start
 
+Python 3.11+.
+
+**1. Try it without a key.** The built-in stub answers every model call offline with scripted
+replies (including broken JSON, to show the repair loop):
+
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -r requirements-dev.txt
-cp .env.example .env            # then paste your Token Factory key into NEBIUS_API_KEY
-.venv/bin/python scripts/check_models.py      # lists NVIDIA models, makes one test call
-.venv/bin/uvicorn termplan.app:app --port 8000
+TERMPLAN_STUB=1 .venv/bin/uvicorn termplan.app:app --port 8000
 # open http://127.0.0.1:8000 and click "Load 3 sample syllabi", then "Build my plan"
 ```
 
-No key yet? Run fully offline against the built-in stub (no model calls, scripted replies that
-include broken JSON to show the repair loop):
+**2. Run it live** on Token Factory:
 
 ```bash
-TERMPLAN_STUB=1 .venv/bin/uvicorn termplan.app:app --port 8000
+cp .env.example .env            # then paste your Token Factory key into NEBIUS_API_KEY
+.venv/bin/python scripts/check_models.py      # lists NVIDIA models, makes one test call
+.venv/bin/uvicorn termplan.app:app --port 8000
 ```
 
 ### Configuration
@@ -119,29 +142,28 @@ TERMPLAN_STUB=1 .venv/bin/uvicorn termplan.app:app --port 8000
 ## Tests and the end-to-end run
 
 ```bash
-.venv/bin/python -m pytest -q          # 66 tests
+.venv/bin/python -m pytest -q          # 72 tests
 .venv/bin/python scripts/e2e.py        # full app vs. the local stub, writes docs/
 .venv/bin/python scripts/render_docs.py
 ```
 
 The tests cover the schema, the repair loop (broken JSON, bad fields, paraphrased quotes,
-wrong-year dates, truncated replies, `json_schema` rejected -> `json_object` fallback), quote
-matching on PDF text, conflict detection, the planner (capacity, shortfalls, front-loading),
-ICS output (CRLF, escaping, 75-octet folding, all-day vs. timed) and the HTTP API, all against an
-OpenAI-compatible stub ([termplan/stub.py](termplan/stub.py)) driven through the real `openai` SDK.
+wrong-year dates, truncated replies, `json_schema` rejected -> `json_object` fallback), 429 and
+5xx retries with backoff, quote matching on PDF text, conflict detection, the planner (capacity,
+shortfalls, front-loading), ICS output (CRLF, escaping, 75-octet folding, all-day vs. timed) and
+the HTTP API, all against an OpenAI-compatible stub ([termplan/stub.py](termplan/stub.py)) or a
+mock transport, driven through the real `openai` SDK.
 
 `scripts/e2e.py` uploads the three samples (one as a PDF) to the running app and saves:
 [docs/sample-termplan.ics](docs/sample-termplan.ics),
 [docs/sample-termplan-with-study.ics](docs/sample-termplan-with-study.ics),
 [docs/sample-plan.md](docs/sample-plan.md) and [docs/e2e/](docs/e2e/) (raw result and run log).
 
-## Deploy (Hugging Face Spaces)
+## Deploy (Docker; Hugging Face Spaces config included)
 
-I host the demo on a **Hugging Face Space with the Docker SDK**: the free CPU tier runs this app
-comfortably (it does no local inference; Nemotron runs on Token Factory), the key is stored as a
-Space secret, there is no credit card step, and judges get a stable `*.hf.space` URL. Render's free
-tier would also work, but it spins down after 15 minutes idle and cold starts take close to a
-minute, which is a poor first impression for a judge clicking the link.
+The app does no local inference (Nemotron runs on Token Factory), so a small CPU container is
+enough. The repo ships a Dockerfile and a ready Hugging Face Space setup (Docker SDK, key stored as
+a Space secret). Check the host's current pricing before deploying.
 
 1. Create a Space: SDK **Docker**, template **Blank**, hardware **CPU basic**.
 2. Settings -> Variables and secrets: add secret `NEBIUS_API_KEY` (and optionally variable `TERMPLAN_MODEL`).
@@ -184,6 +206,10 @@ tests/
 
 ## Limits
 
+- Not yet run against the live Token Factory endpoint or deployed: everything above, including
+  the sample outputs in `docs/`, comes from the offline stub. How well Nemotron extracts dates
+  from real syllabi is not measured here.
+- The three sample syllabi are fictional (written to cover dated, week-numbered and "TBA" formats).
 - Scanned PDFs without a text layer are rejected with a clear message (paste the text instead).
 - Hours are estimates; the study plan treats every day as equal capacity.
 - Times in the calendar are floating local times (they show at the stated clock time in any

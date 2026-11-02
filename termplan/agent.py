@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from .llm import ChatClient, LLMError
 from .schema import (
-    KINDS, CourseExtraction, ExtractedItem, Item, UndatedItem, extraction_json_schema, make_item_id,
+    KINDS, ExtractedItem, Item, UndatedItem, extraction_json_schema, make_item_id,
 )
 from .textutil import PayloadError, parse_json_payload, quote_in_source
 
@@ -176,6 +176,7 @@ def extract_course(
     term_end: Optional[date] = None,
     max_attempts: int = 3,
 ) -> CourseResult:
+    """Extract one syllabus's items, checking schema, quotes and dates and asking for repairs."""
     result = CourseResult(label=label, model=model)
     source = text[:MAX_SOURCE_CHARS]
     if len(text) > MAX_SOURCE_CHARS:
