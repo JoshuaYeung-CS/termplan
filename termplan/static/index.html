@@ -128,6 +128,7 @@ tr.item { cursor: pointer; } tr.item:hover td { background: var(--bg); }
   </section>
 
   <section id="results" class="hidden">
+    <div class="err hidden" id="missing" role="alert" style="margin-bottom:16px"></div>
     <div class="panel coach hidden" id="coach"></div>
     <div class="panel">
       <div class="stats" id="stats"></div>
@@ -138,6 +139,7 @@ tr.item { cursor: pointer; } tr.item:hover td { background: var(--bg); }
           <button id="ics2" title="Adds one all-day event per study day">.ics with study days</button>
         </div>
       </div>
+      <div id="icserror" class="err hidden" role="alert"></div>
       <div id="view"></div>
     </div>
   </section>
@@ -213,6 +215,7 @@ $("#go").onclick = async () => {
     const body = await r.json();
     if (!r.ok) throw new Error(typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail));
     state.result = body;
+    $("#icserror").classList.add("hidden");
     render();
   } catch (err) {
     $("#error").textContent = err.message;
@@ -232,8 +235,14 @@ function render() {
   const verified = r.items.filter((i) => i.verified).length;
   const risk = r.plan.schedule.filter((s) => s.at_risk).length;
   const crunch = r.plan.weeks.filter((w) => w.is_crunch).length;
+  const failed = r.courses.filter((c) => c.error);
+  $("#missing").innerHTML = failed.length ? `<b>This plan is incomplete.</b>` + failed.map((c) =>
+    `<div>${esc(c.course_code || c.label)} ${c.items.length ? "may be missing deadlines" : "is not in it"}: ${esc(c.error)}</div>`).join("") : "";
+  $("#missing").classList.toggle("hidden", !failed.length);
+  $("#ics").textContent = failed.length ? "Download incomplete .ics" : "Download .ics";
+  $("#ics2").textContent = failed.length ? "Incomplete .ics with study days" : ".ics with study days";
   $("#stats").innerHTML = [
-    [r.courses.length, "courses"], [r.items.length, "dated items"],
+    [r.courses.filter((c) => !c.error || c.items.length).length, "courses"], [r.items.length, "dated items"],
     [`${verified}/${r.items.length}`, "quotes verified"], [crunch, "crunch weeks ahead"],
     [risk, "items short on time"], [r.model_calls, `model calls, ${r.elapsed_s}s`],
   ].map(([v, k]) => `<div class="stat"><div class="v">${esc(v)}</div><div class="k">${esc(k)}</div></div>`).join("");
@@ -327,7 +336,12 @@ ${a.errors.length ? a.errors.map((e) => "  x " + esc(e)).join("\n") : "  passed 
 async function downloadIcs(study) {
   const r = state.result;
   const res = await fetch("/api/ics", { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ items: r.items, plan: r.plan, include_study_blocks: study }) });
+    body: JSON.stringify({ items: r.items, plan: r.plan, include_study_blocks: study }) }).catch(() => null);
+  $("#icserror").classList.toggle("hidden", Boolean(res && res.ok));
+  if (!res || !res.ok) {
+    $("#icserror").textContent = `The calendar file could not be made (${res ? "error " + res.status : "server unreachable"}). Nothing was downloaded.`;
+    return;
+  }
   const url = URL.createObjectURL(await res.blob());
   const a = Object.assign(document.createElement("a"), { href: url, download: study ? "termplan-with-study.ics" : "termplan.ics" });
   document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);

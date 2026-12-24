@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 
 from .agent import CoachNotes, CourseResult, coach_notes, extract_course
 from .conflicts import Conflict, find_conflicts
-from .llm import ChatClient
+from .llm import ChatClient, Completion
 from .planner import Plan, build_plan, next_seven_days
 from .schema import Item
 
@@ -48,6 +48,23 @@ class PlanResult(BaseModel):
     coach: Optional[CoachNotes] = None
 
 
+class _CountingClient:
+    """The shared client as one plan sees it, so plans made at the same time don't count each other's calls."""
+
+    def __init__(self, client: ChatClient) -> None:
+        self._client = client
+        self._done: list[str] = []  # appended to from several threads
+
+    def complete(self, **kwargs) -> Completion:
+        completion = self._client.complete(**kwargs)
+        self._done.append(completion.model)
+        return completion
+
+    @property
+    def calls(self) -> int:
+        return len(self._done)
+
+
 def run_pipeline(
     req: PlanRequest,
     client: ChatClient,
@@ -60,11 +77,11 @@ def run_pipeline(
     """Extract every syllabus in parallel, then check conflicts, build the plan and write coach notes."""
     t0 = time.perf_counter()
     today = req.today or date.today()
-    calls_before = client.calls
+    counted = _CountingClient(client)
 
     def _one(s: SyllabusInput) -> CourseResult:
         return extract_course(
-            client, model, s.text, label=s.name, term_start=req.term_start,
+            counted, model, s.text, label=s.name, term_start=req.term_start,
             term_end=req.term_end, max_attempts=max_attempts,
         )
 
@@ -86,12 +103,12 @@ def run_pipeline(
 
     notes = None
     if req.coach and items:
-        notes = coach_notes(client, coach_model, _coach_summary(items, conflicts, plan, today))
+        notes = coach_notes(counted, coach_model, _coach_summary(items, conflicts, plan, today))
 
     return PlanResult(
         today=today, model=model, mode=mode,
         elapsed_s=round(time.perf_counter() - t0, 2),
-        model_calls=client.calls - calls_before,
+        model_calls=counted.calls,
         courses=courses, items=items, conflicts=conflicts, plan=plan, next7=next7, coach=notes,
     )
 

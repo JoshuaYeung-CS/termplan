@@ -84,7 +84,7 @@ is built around that: the model does the reading, and the app checks every claim
 lists `nvidia/NVIDIA-Nemotron-3-Nano-30B-A3B` and `nvidia/nemotron-3-super-120b-a12b` as leaving
 Serverless on **November 9, 2026**, with `nvidia/Nemotron-3_5-Lightning` (text) and
 `nvidia/Nemotron-3.5-Super-VL` (vision-language) as their replacements. Termplan defaults to
-`nvidia/Nemotron-3_5-Lightning` so the hosted demo keeps working after that date. The model
+`nvidia/Nemotron-3_5-Lightning` so it keeps working after that date. The model
 catalog itself needs a login, so run `scripts/check_models.py` with your key to list the NVIDIA
 models your account can call and to make one test JSON call; if a larger Nemotron model (for
 example a Nemotron 3 Ultra ID) is listed, put it in `TERMPLAN_MODEL` or `TERMPLAN_COACH_MODEL`.
@@ -126,7 +126,8 @@ cp .env.example .env            # then paste your Token Factory key into NEBIUS_
 | `TERMPLAN_COACH_MODEL` | same as `TERMPLAN_MODEL` | Model for the coach notes. |
 | `TERMPLAN_STUB` | `0` | `1` = offline stub, no network. |
 | `TERMPLAN_MAX_ATTEMPTS` | `3` | Extraction attempts per syllabus (first try + repairs). |
-| `TERMPLAN_RATE_LIMIT` | `30` | Plans per client IP per hour (protects credits on a public demo). |
+| `TERMPLAN_RATE_LIMIT` | `30` | Plans per client IP per hour (protects credits on a public demo). `0` = off. |
+| `TERMPLAN_TOTAL_RATE_LIMIT` | `120` | Plans per hour for all clients together, whatever address they come from. `0` = off. |
 | `TERMPLAN_MAX_CONCURRENT` | `3` | Plans processed at once. |
 
 ### API
@@ -142,7 +143,7 @@ cp .env.example .env            # then paste your Token Factory key into NEBIUS_
 ## Tests and the end-to-end run
 
 ```bash
-.venv/bin/python -m pytest -q          # 72 tests
+.venv/bin/python -m pytest -q          # 77 tests
 .venv/bin/python scripts/e2e.py        # full app vs. the local stub, writes docs/
 .venv/bin/python scripts/render_docs.py
 ```
@@ -172,6 +173,9 @@ a Space secret). Check the host's current pricing before deploying.
 The Space README with the required front matter (`sdk: docker`, `app_port: 7860`) lives in
 [deploy/hf-space/README.md](deploy/hf-space/README.md). The same Dockerfile runs anywhere that
 sets `$PORT` (Render, Fly, Cloud Run): `docker build -t termplan . && docker run -p 7860:7860 -e NEBIUS_API_KEY=... termplan`.
+The Dockerfile believes `X-Forwarded-For` only when the request comes from a private address. If your host's proxy
+reaches the container from a public address, add that range to `FORWARDED_ALLOW_IPS`; until you do, all visitors
+behind that proxy share one per-address allowance.
 
 ## Tech stack
 
